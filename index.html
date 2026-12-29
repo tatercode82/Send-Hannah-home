@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Send Hannah Home</title>
+<meta name="claude:search" content="Send Hannah Home is a slingshot aiming game. Pull back a giant catapult, set power and angle, allow for wind, and land the cartoon girl with long brown hair as close to her front door as you can in five tries. Shareable score.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Nunito:wght@700;800&display=swap">
+<style>
+/* full-screen scene, score line and mini map on top, cards over it */
+:root{--ink:#2a2140;--paper:#fffaf0;--coral:#e8555a;--leaf:#4f9d5d;--sun:#ffd25a}
+html,body{height:100%}
+body{background:#8fd0f0;color:var(--ink);font-family:Nunito,system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#app{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:16px;overflow:auto}
+#card{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px;box-sizing:border-box;padding:20px;text-align:center;background:var(--paper);border:4px solid var(--ink);border-radius:20px;box-shadow:0 6px 0 var(--ink)}
+h1{font:40px/1.05 "Luckiest Guy",system-ui,sans-serif;color:var(--coral);margin:0;text-wrap:balance}
+p{margin:0;line-height:1.5}
+button{font:22px "Luckiest Guy",system-ui,sans-serif;color:#fff;background:var(--coral);border:3px solid var(--ink);border-radius:40px;padding:11px 18px 8px;cursor:pointer}
+#share{background:var(--leaf)}
+button:focus-visible{outline:4px solid var(--sun)}
+textarea{font:14px system-ui,sans-serif;width:100%;box-sizing:border-box;-webkit-user-select:text;user-select:text}
+</style>
+</head>
+<body>
+<div id="app">
+ <canvas id="c" role="img" aria-label="A giant slingshot and Hannah's house across the fields"></canvas>
+ <div id="over"><div id="card">
+  <h1 id="title">Send Hannah Home</h1>
+  <p id="msg"><b>Drag back</b> anywhere and let go to fire. Pull further for more power. Watch the wind. The closer she lands to her front door, the more you score. You have 5 tries.</p>
+  <button id="go">Start</button>
+  <button id="share" hidden>Share score</button>
+  <textarea id="stext" rows="3" readonly aria-label="Score to share" hidden></textarea>
+ </div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+const GR=600,VMAX=1050,TRIES=5,SX=150,SY=-130,HALF=28;
+let S,drag=null,ac,best=0;
+try{best=+localStorage.getItem('hannahBest')||0}catch(e){}
+function tone(f,d,to,type='sine'){if(!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.15,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start();o.stop(t+d)}
+function fresh(){return{mode:'menu',tries:0,score:0,house:1400,wind:0,marks:[],x:SX,y:SY,vx:0,vy:0,cam:0,t:0,wait:0,label:'',pts:0,puffs:[],bx:0}}
+function newShot(){S.mode='pan';S.wait=1.6;S.x=SX;S.y=SY;S.wind=Math.round(Math.random()*8-4);S.label=''}
+/* the house stays put for a whole game so each try teaches you the next */
+function start(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}S=fresh();S.house=Math.round(1100+Math.random()*500);newShot();$('over').hidden=true}
+const pointsFor=d=>Math.round(100*Math.max(0,1-Math.max(0,d-25)/500));
+/* roof height under x, 0 = ground */
+function surface(x){const dx=Math.abs(x-S.house);return dx<100?-(130+(100-dx)*.8):0}
+function step(vx,vy,dt){return[vx+S.wind*14*dt,vy+GR*dt]}
+function fire(vx,vy){S.vx=vx;S.vy=vy;S.mode='fly';tone(180,.5,900,'triangle')}
+function land(){const d=Math.abs(S.x-S.house),p=pointsFor(d);S.pts=p;S.score+=p;S.tries++;S.marks.push(S.x);
+ S.label=d<=25?'HOME!':p>=75?'So close!':p>=40?'Not bad':p>0?'Long walk':S.x<S.house?'Way short':'Way over';
+ S.mode='landed';S.wait=2.4;for(let i=0;i<18;i++)S.puffs.push({x:S.x,y:S.y,vx:(Math.random()-.5)*220,vy:-Math.random()*200,l:1,c:d<=25?['#ffd25a','#e8555a','#4f9d5d'][i%3]:'#fff'});
+ if(d<=25)[660,880,1320].forEach((f,i)=>setTimeout(()=>tone(f,.35),i*110));else tone(p?420:200,.25,p?640:90)}
+function finish(){S.mode='end';if(S.score>best){best=S.score;try{localStorage.setItem('hannahBest',best)}catch(e){}}
+ $('title').textContent=S.score>=350?'Hannah is home!':S.score>=150?'Nearly home':'Hannah is walking';
+ $('msg').innerHTML=`You scored <b>${S.score}</b> out of 500.<br>Best: ${best}.`;$('go').textContent='Play again';$('share').hidden=false;$('share').textContent='Share score';$('stext').hidden=true;$('over').hidden=false}
+function update(dt){S.t+=dt;
+ for(const p of S.puffs){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.l-=dt}S.puffs=S.puffs.filter(p=>p.l>0);
+ if(S.mode==='pan'){S.wait-=dt;if(S.wait<=0)S.mode='aim'}
+ else if(S.mode==='fly'){const n=4;for(let i=0;i<n&&S.mode==='fly';i++){const s=dt/n;[S.vx,S.vy]=step(S.vx,S.vy,s);S.x+=S.vx*s;const py=S.y;S.y+=S.vy*s;
+   const floor=surface(S.x)-18;if(S.vy>0&&S.y>=floor){S.y=floor;land()}
+   else if(S.y>surface(S.x)-18&&py>surface(S.x-S.vx*s)-18&&surface(S.x)<0&&S.vy<=0){S.x-=S.vx*s;S.vx=0}
+   if(S.x<-200){S.x=-200;S.vx=0}}}
+ else if(S.mode==='landed'){S.wait-=dt;if(S.wait<=0){if(S.tries>=TRIES)finish();else newShot()}}}
+/* drawing */
+const box=(x,y,w,h,f,r=0)=>{g.fillStyle=f;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
+const disc=(x,y,r,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+const poly=(f,p)=>{g.fillStyle=f;g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill()};
+const line=(c,w,p)=>{g.strokeStyle=c;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()};
+function hannah(x,y,rot,pose,flow){g.save();g.translate(x,y);g.rotate(rot);const f=flow,w=Math.sin(S.t*14)*5*f;
+ /* long hair behind */
+ g.fillStyle='#6b3f22';g.beginPath();g.moveTo(-4,-44);g.bezierCurveTo(-30,-46,-18-f*30,-20+w,-20-f*42,6-f*24+w);g.bezierCurveTo(-8-f*28,8-f*14-w,-6,-4,8,-18);g.bezierCurveTo(20,-30,14,-44,-4,-44);g.fill();
+ line('#8a5630',2,[[-10,-38],[-18-f*22,-14+w],[-18-f*34,2-f*20+w]]);
+ const sit=pose==='sit';
+ line('#3b5b92',9,sit?[[-4,14],[20,18],[34,18]]:[[-5,12],[-10-f*8,26],[-6-f*16,36+w]]);
+ line('#46699f',9,sit?[[4,14],[22,12],[36,12]]:[[5,12],[8-f*4,26],[2-f*8,38-w]]);
+ box(-11,-14,22,30,'#e8555a',9);
+ line('#f3c3a0',6,sit?[[-7,-8],[-16,4],[-14,16]]:[[-8,-8],[-20,-10-f*10],[-28,-14-f*16+w]]);
+ line('#f3c3a0',6,sit?[[7,-8],[16,2],[20,12]]:[[8,-8],[20,-14-f*6],[28,-22-f*8-w]]);
+ disc(2,-28,15,'#f3c3a0');
+ g.fillStyle='#6b3f22';g.beginPath();g.arc(1,-30,16,2.75,6.1);g.quadraticCurveTo(2,-36,-12,-24);g.fill();
+ disc(3,-28,2.2,'#2a2140');disc(12,-28,2.2,'#2a2140');
+ if(pose==='fly'){disc(9,-19,3.5,'#7a2f3a')}else line('#7a2f3a',2,[[4,-21],[8,-18],[12,-21]]);
+ g.restore()}
+function house(x){const sh=g.createLinearGradient(0,-130,0,0);
+ box(x+42,-200,22,50,'#8b4a3c',2);
+ for(let i=0;i<3;i++)disc(x+56+Math.sin(S.t+i*2)*6+i*8,-212-((S.t*14+i*22)%66),7+i*2,'rgba(255,255,255,.6)');
+ box(x-90,-130,180,130,'#ffe9c2');poly('#c9484f',[[x-108,-124],[x,-212],[x+108,-124]]);
+ for(let i=1;i<4;i++)line('rgba(0,0,0,.14)',3,[[x-108+i*24,-124-i*2],[x+108-i*24,-124-i*2]]);
+ box(x-22,-72,44,72,'#2f7f8c',20);disc(x+12,-34,3.5,'#ffd25a');
+ for(const s of[-62,62]){box(x+s-20,-100,40,38,'#fff',4);box(x+s-16,-96,32,30,'#ffd25a',2);line('#fff',3,[[x+s,-96],[x+s,-66]]);box(x+s-22,-62,44,9,'#8b4a3c',2);for(let k=0;k<4;k++)disc(x+s-15+k*10,-64,4,k%2?'#e8555a':'#f58fb0')}
+ for(let k=-190;k<=190;k+=22)if(Math.abs(k)>100){box(x+k,-34,9,34,'#fff',3)}}
+function sling(px,py,front){const wood='#7a4a28';
+ if(!front){line(wood,20,[[SX,0],[SX,-60],[SX+30,-150]]);line('#4a2a35',9,[[SX+30,-146],[px,py+4]])}
+ else{line('#96603a',20,[[SX,0],[SX,-60],[SX-30,-150]]);line('#6b3a48',9,[[SX-30,-146],[px,py+4]]);box(px-18,py-4,36,14,'#4a2a35',7)}}
+function draw(){const w=cv.clientWidth,h=cv.clientHeight,d=Math.min(2,devicePixelRatio||1);if(!w)return;
+ if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ const z=Math.min(w/520,h/560),vw=w/z,gy=h*.8;
+ let target=-30;
+ if(S.mode==='pan'&&S.wait>.7||S.mode==='menu')target=S.house-vw*.6;
+ else if(S.mode==='fly'||S.mode==='landed')target=Math.max(-30-(S.x<SX?SX-S.x:0),S.x-vw*.45);
+ S.cam+=(target-S.cam)*(S.mode==='fly'?.18:.07);
+ g.setTransform(d,0,0,d,0,0);const sky=g.createLinearGradient(0,0,0,gy);sky.addColorStop(0,'#5db4ea');sky.addColorStop(1,'#ffe3bd');g.fillStyle=sky;g.fillRect(0,0,w,h);
+ disc(w*.82,h*.2,34,'#ffd25a');
+ for(let i=0;i<7;i++){const x=((i*230-S.cam*z*.15+S.t*8*(S.wind||1))%(w+240)+w+240)%(w+240)-120,y=h*.14+(i*61)%(h*.26);for(const[a,b,r]of[[0,0,22],[24,-10,27],[50,0,20]])disc(x+a,y+b,r,'rgba(255,255,255,.85)')}
+ for(const[par,col,amp,base]of[[.25,'#a9d8a0',50,70],[.5,'#7cc078',34,30]]){g.fillStyle=col;g.beginPath();g.moveTo(0,h);for(let x=0;x<=w+20;x+=20){const u=(x/z+S.cam*par)/170;g.lineTo(x,gy-base*z-Math.sin(u)*amp*z-Math.sin(u*2.3)*amp*.3*z)}g.lineTo(w,h);g.fill()}
+ /* lift the camera when she flies high */
+ const lift=Math.max(0,h*.16-(gy+S.y*z));
+ g.setTransform(d*z,0,0,d*z,-S.cam*z*d,(gy+lift)*d);
+ g.fillStyle='#5aa850';g.fillRect(S.cam-50,0,vw+100,h/z);g.fillStyle='#4a9244';g.fillRect(S.cam-50,0,vw+100,10);
+ const from=Math.floor(S.cam/90)*90;for(let x=from;x<S.cam+vw+90;x+=90){const k=Math.abs(x*7%50);line('#3f8040',3,[[x+k,30],[x+k-4,20],[x+k,30],[x+k+5,18]]);disc(x+40,55+k,4,k%20?'#fff':'#ffd25a')}
+ for(let x=480;x<2400;x+=430)if(Math.abs(x-S.house)>240){box(x-8,-70,16,70,'#7a4a28');disc(x,-96,42,'#3f8f4c');disc(x-28,-74,28,'#4f9d5d');disc(x+28,-76,30,'#56a864')}
+ house(S.house);
+ S.marks.forEach((x,i)=>{const y=surface(x);line('#2a2140',3,[[x,y],[x,y-42]]);poly('#ffd25a',[[x,y-42],[x+26,y-34],[x,y-26]]);g.fillStyle='#2a2140';g.font='800 13px Nunito,system-ui';g.textAlign='center';g.fillText(i+1,x+9,y-30)});
+ let px=SX,py=SY;
+ if(drag&&S.mode==='aim'){px=SX-drag.ux*drag.pow*105;py=SY-drag.uy*drag.pow*105}
+ const loaded=S.mode==='aim'||S.mode==='pan'||S.mode==='menu';
+ sling(loaded?px:SX,loaded?py:SY,false);
+ if(loaded)hannah(px,py-10,0,'aim',drag?.15:0);
+ sling(loaded?px:SX,loaded?py:SY,true);
+ if(S.mode==='fly')hannah(S.x,S.y,Math.atan2(S.vy,Math.abs(S.vx)+200)*.8,'fly',1);
+ if(S.mode==='landed'||S.mode==='end'&&S.marks.length)hannah(S.x,S.y,0,'sit',0);
+ /* short aiming guide */
+ if(drag&&S.mode==='aim'&&drag.pow>.08){let x=px,y=py,vx=drag.ux*drag.pow*VMAX,vy=drag.uy*drag.pow*VMAX;for(let i=1;i<=28;i++){[vx,vy]=step(vx,vy,1/60);x+=vx/60;y+=vy/60;if(i%4===0)disc(x,y,6-i*.13,'#fff')}}
+ for(const p of S.puffs)disc(p.x,p.y,7*p.l,p.c);
+ g.setTransform(d,0,0,d,0,0);
+ if(S.mode==='menu'||S.mode==='end')return;
+ const txt=(s,x,y,size,col,al='center')=>{g.font=`${size}px "Luckiest Guy",system-ui`;g.textAlign=al;g.lineJoin='round';g.lineWidth=5;g.strokeStyle='#2a2140';g.strokeText(s,x,y);g.fillStyle=col;g.fillText(s,x,y)};
+ txt('Score '+S.score,16,32,22,'#fff','left');txt(`Try ${Math.min(TRIES,S.tries+(S.mode==='landed'?0:1))} of ${TRIES}`,w-16,32,22,'#fff','right');
+ /* mini map */
+ const mx=v=>24+(v-0)/2100*(w-48);box(16,46,w-32,26,'rgba(255,250,240,.9)',13);
+ line('#4f9d5d',4,[[24,64],[w-24,64]]);const hx=mx(S.house);box(hx-7,55,14,10,'#e8555a');poly('#2a2140',[[hx-10,56],[hx,48],[hx+10,56]]);
+ for(const m of S.marks)disc(mx(Math.max(0,Math.min(2100,m))),62,4,'#e0a100');disc(mx(Math.max(0,Math.min(2100,S.x))),58,5,'#6b3f22');
+ const wd=S.wind;txt(wd?`Wind ${wd>0?'→':'←'} ${Math.abs(wd)}`:'No wind',w/2,98,19,'#fff');
+ if(S.mode==='aim'){if(drag){const a=Math.round(Math.atan2(-drag.uy,drag.ux)*180/Math.PI);txt(`Power ${Math.round(drag.pow*100)}%   Angle ${a}°`,w/2,126,19,'#ffd25a')}else txt('Drag back and let go',w/2,h-20,20,'#fff')}
+ if(S.last&&S.mode==='aim')txt(`Last shot: ${S.last}`,w/2,h-46,15,'#fff');
+ if(S.mode==='landed'){const m=Math.round(Math.abs(S.x-S.house)/20);txt(S.label,w/2,h*.3,44,'#ffd25a');txt(`+${S.pts}${S.pts===100?'':`  (${m}m from door)`}`,w/2,h*.3+36,22,'#fff')}}
+let prev=0;function frame(now){const dt=Math.min(.033,(now-prev)/1000||0);prev=now;if(!document.hidden)update(dt);draw();requestAnimationFrame(frame)}
+function aim(e){const max=Math.min(150,cv.clientWidth*.38),dx=drag.ox-e.clientX,dy=drag.oy-e.clientY,l=Math.hypot(dx,dy)||1;drag.ux=dx/l;drag.uy=dy/l;drag.pow=Math.min(1,l/max)}
+cv.addEventListener('pointerdown',e=>{if(S.mode==='pan')S.mode='aim';if(S.mode!=='aim'||drag)return;cv.setPointerCapture(e.pointerId);drag={id:e.pointerId,ox:e.clientX,oy:e.clientY,ux:1,uy:0,pow:0}});
+cv.addEventListener('pointermove',e=>{if(drag&&e.pointerId===drag.id)aim(e)});
+cv.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.id)return;aim(e);const{ux,uy,pow}=drag;drag=null;if(S.mode==='aim'&&pow>.15&&ux>0){S.x=SX-ux*pow*105;S.y=SY-uy*pow*105;S.last=`${Math.round(pow*100)}% at ${Math.round(Math.atan2(-uy,ux)*180/Math.PI)}°`;fire(ux*pow*VMAX,uy*pow*VMAX)}});
+cv.addEventListener('pointercancel',()=>drag=null);
+$('go').onclick=start;
+const own=/^https?:$/.test(location.protocol)&&!/claude|anthropic/.test(location.hostname);
+const link=()=>own?location.href.split('#')[0]:'https://claude.ai/artifact/Y9n4sVncUxiSUtXXzEmQFz';
+$('share').onclick=()=>{const msg=`I scored ${S.score}/500 sending Hannah home! Can you beat that?`,url=link(),full=url?msg+'\n'+url:msg,t=$('stext');
+ const fail=()=>{t.value=full;t.hidden=false;t.focus();t.select();$('share').textContent='Press and hold to copy'};
+ const copy=()=>{try{navigator.clipboard.writeText(full).then(()=>$('share').textContent='Copied!',fail)}catch(e){fail()}};
+ if(own&&navigator.share)navigator.share({title:'Send Hannah Home',text:msg,url}).catch(e=>{if(e.name!=='AbortError')copy()});else copy()};
+S=fresh();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
